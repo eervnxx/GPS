@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="referrer" content="origin">
+<meta name="theme-color" content="#0a0e1a">
+<title>GPS Tracker Pro - تتبع حي</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Tahoma, sans-serif; }
+  html, body { height:100%; overflow:hidden; background:#0a0e1a; color:#fff; }
+  #map { position:absolute; inset:0; z-index:1; }
+
+  .svg-icon { width:1em; height:1em; display:inline-block; vertical-align:middle; }
+
+  .header {
+    position:absolute; top:0; left:0; right:0; z-index:1000;
+    background:linear-gradient(135deg, rgba(15,23,42,0.97), rgba(30,41,59,0.97));
+    backdrop-filter:blur(12px); padding:10px 16px;
+    display:flex; align-items:center; justify-content:space-between;
+    border-bottom:1px solid rgba(59,130,246,0.3);
+    box-shadow:0 4px 20px rgba(0,0,0,0.4);
+  }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; }
+  .logo-icon {
+    width:34px; height:34px; border-radius:10px;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 20px rgba(59,130,246,0.5);
+  }
+  .logo-icon svg { width:20px; height:20px; }
+  .header-right { display:flex; align-items:center; gap:10px; }
+  .me-badge {
+    display:flex; align-items:center; gap:8px;
+    background:rgba(59,130,246,0.15); border:1px solid rgba(59,130,246,0.3);
+    border-radius:20px; padding:5px 12px; font-size:12px;
+  }
+  .me-avatar {
+    width:24px; height:24px; border-radius:50%;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700;
+  }
+  .status-dot {
+    width:8px; height:8px; border-radius:50%; background:#22c55e;
+    box-shadow:0 0 8px #22c55e; animation:pulse 2s infinite;
+  }
+  .status-dot.offline { background:#ef4444; box-shadow:0 0 8px #ef4444; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .sidebar {
+    position:absolute; top:58px; right:0; bottom:0; width:320px; z-index:999;
+    background:linear-gradient(180deg, rgba(15,23,42,0.97), rgba(15,23,42,0.92));
+    backdrop-filter:blur(12px); border-left:1px solid rgba(59,130,246,0.3);
+    overflow-y:auto; transition:transform 0.3s ease;
+  }
+  .sidebar::-webkit-scrollbar { width:6px; }
+  .sidebar::-webkit-scrollbar-thumb { background:#3b82f6; border-radius:3px; }
+  .sidebar.collapsed { transform:translateX(100%); }
+
+  .section { padding:14px 16px; border-bottom:1px solid rgba(59,130,246,0.15); }
+  .section-title {
+    font-size:12px; font-weight:700; color:#60a5fa;
+    text-transform:uppercase; letter-spacing:1px; margin-bottom:10px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .section-title::before {
+    content:''; width:3px; height:13px; background:#3b82f6; border-radius:2px;
+  }
+
+  input, select {
+    width:100%; padding:10px 12px; margin-bottom:10px;
+    background:rgba(30,41,59,0.8); border:1px solid rgba(59,130,246,0.3);
+    border-radius:10px; color:#fff; font-size:14px; outline:none; transition:all 0.2s;
+  }
+  input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,0.2); }
+  input::placeholder { color:#64748b; }
+
+  .btn {
+    width:100%; padding:10px; border:none; border-radius:10px;
+    font-weight:700; font-size:14px; cursor:pointer; transition:all 0.2s;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    color:#fff;
+  }
+  .btn svg { width:16px; height:16px; }
+  .btn-primary { background:linear-gradient(135deg,#3b82f6,#8b5cf6); box-shadow:0 4px 15px rgba(59,130,246,0.4); }
+  .btn-primary:hover { transform:translateY(-2px); }
+  .btn-danger { background:linear-gradient(135deg,#ef4444,#dc2626); }
+  .btn-success { background:linear-gradient(135deg,#22c55e,#16a34a); }
+  .btn-warning { background:linear-gradient(135deg,#f59e0b,#d97706); }
+  .btn-sm { padding:7px 12px; font-size:12px; width:auto; }
+
+  .user-card {
+    background:rgba(30,41,59,0.6); border:1px solid rgba(59,130,246,0.2);
+    border-radius:12px; padding:11px; margin-bottom:9px;
+    display:flex; align-items:center; gap:10px; cursor:pointer; transition:all 0.2s;
+  }
+  .user-card:hover { background:rgba(59,130,246,0.15); border-color:#3b82f6; transform:translateX(-3px); }
+  .user-card.active { background:rgba(59,130,246,0.25); border-color:#3b82f6; }
+  .user-card.offline { opacity:0.55; }
+  .user-card.muted { opacity:0.35; }
+  .avatar {
+    width:38px; height:38px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:14px; flex-shrink:0;
+    border:2px solid rgba(255,255,255,0.2);
+  }
+  .user-info { flex:1; min-width:0; }
+  .user-name { font-weight:600; font-size:14px; margin-bottom:2px; display:flex; align-items:center; gap:6px; }
+  .user-coords { font-size:11px; color:#94a3b8; font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .user-time { font-size:10px; color:#64748b; }
+  .online-badge { width:10px; height:10px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px #22c55e; flex-shrink:0; }
+  .online-badge.offline { background:#64748b; box-shadow:none; }
+  .user-actions { display:flex; gap:4px; }
+  .icon-btn {
+    width:30px; height:30px; border-radius:8px; border:none;
+    background:rgba(59,130,246,0.2); color:#60a5fa; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition:all 0.2s;
+  }
+  .icon-btn svg { width:15px; height:15px; }
+  .icon-btn:hover { background:#3b82f6; color:#fff; }
+  .icon-btn.danger:hover { background:#ef4444; }
+  .icon-btn.active { background:#3b82f6; color:#fff; }
+
+  .toggle-btn {
+    position:absolute; top:70px; right:332px; z-index:1001;
+    width:34px; height:34px; border-radius:10px;
+    background:rgba(15,23,42,0.95); border:1px solid rgba(59,130,246,0.3);
+    color:#3b82f6; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:all 0.3s;
+  }
+  .toggle-btn svg { width:16px; height:16px; }
+  .toggle-btn.collapsed { right:12px; }
+
+  .routing-panel {
+    position:absolute; bottom:20px; left:20px; z-index:1000;
+    background:rgba(15,23,42,0.95); backdrop-filter:blur(12px);
+    border:1px solid rgba(59,130,246,0.3); border-radius:14px;
+    padding:14px; min-width:260px; box-shadow:0 8px 30px rgba(0,0,0,0.5);
+  }
+  .routing-panel h4 { font-size:13px; color:#60a5fa; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+  .routing-panel h4 svg { width:14px; height:14px; }
+  .route-info { font-size:12px; color:#94a3b8; margin-top:8px; display:flex; gap:10px; flex-wrap:wrap; }
+  .route-info span { display:flex; align-items:center; gap:4px; }
+  .route-info svg { width:12px; height:12px; }
+
+  .map-controls {
+    position:absolute; top:70px; left:12px; z-index:999;
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .map-ctrl-btn {
+    width:38px; height:38px; border-radius:10px;
+    background:rgba(15,23,42,0.95); border:1px solid rgba(59,130,246,0.3);
+    color:#60a5fa; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:all 0.2s; backdrop-filter:blur(8px);
+  }
+  .map-ctrl-btn svg { width:17px; height:17px; }
+  .map-ctrl-btn:hover { background:#3b82f6; color:#fff; transform:scale(1.05); }
+  .map-ctrl-btn.active { background:#3b82f6; color:#fff; }
+
+  .stats-bar {
+    position:absolute; bottom:12px; right:12px; z-index:999;
+    display:flex; gap:8px; flex-wrap:wrap;
+  }
+  .stat-chip {
+    background:rgba(15,23,42,0.92); border:1px solid rgba(59,130,246,0.3);
+    border-radius:10px; padding:6px 12px; font-size:11px;
+    display:flex; align-items:center; gap:6px; backdrop-filter:blur(8px);
+  }
+  .stat-chip svg { width:13px; height:13px; }
+  .stat-chip b { color:#60a5fa; font-size:13px; }
+
+  .compass-box {
+    position:absolute; top:70px; right:342px; z-index:999;
+    background:rgba(15,23,42,0.92); border:1px solid rgba(59,130,246,0.3);
+    border-radius:12px; padding:8px; text-align:center; backdrop-filter:blur(8px);
+    min-width:70px;
+  }
+  .compass-needle {
+    width:40px; height:40px; margin:0 auto; position:relative;
+    border:2px solid rgba(59,130,246,0.4); border-radius:50%;
+  }
+  .compass-north {
+    position:absolute; top:-2px; left:50%; transform:translateX(-50%);
+    color:#ef4444; font-size:9px; font-weight:700;
+  }
+  .compass-arrow {
+    position:absolute; top:50%; left:50%; width:2px; height:14px;
+    background:linear-gradient(to bottom, #ef4444 50%, #3b82f6 50%);
+    transform-origin:center bottom; transform:translate(-50%, -100%) rotate(0deg);
+    transition:transform 0.3s;
+  }
+  .compass-speed { font-size:11px; color:#94a3b8; margin-top:4px; font-family:monospace; }
+  .compass-heading { font-size:10px; color:#60a5fa; }
+
+  .toast-container {
+    position:fixed; top:80px; left:50%; transform:translateX(-50%);
+    z-index:5000; display:flex; flex-direction:column; gap:8px;
+  }
+  .toast {
+    background:rgba(15,23,42,0.97); border:1px solid rgba(59,130,246,0.4);
+    border-radius:10px; padding:10px 16px; font-size:13px;
+    box-shadow:0 8px 30px rgba(0,0,0,0.6); animation:slideDown 0.3s;
+    display:flex; align-items:center; gap:8px; min-width:220px;
+  }
+  .toast svg { width:16px; height:16px; flex-shrink:0; }
+  .toast.success { border-color:#22c55e; }
+  .toast.warning { border-color:#f59e0b; }
+  .toast.error { border-color:#ef4444; }
+  @keyframes slideDown { from{opacity:0; transform:translateY(-20px);} to{opacity:1; transform:translateY(0);} }
+
+  .place-item {
+    background:rgba(30,41,59,0.6); border:1px solid rgba(59,130,246,0.2);
+    border-radius:10px; padding:8px 10px; margin-bottom:6px;
+    display:flex; align-items:center; gap:8px; font-size:12px;
+    cursor:pointer; transition:all 0.2s;
+  }
+  .place-item:hover { background:rgba(59,130,246,0.15); }
+  .place-item > svg { width:14px; height:14px; flex-shrink:0; }
+  .place-name { flex:1; }
+
+  .layer-menu {
+    position:absolute; top:70px; left:58px; z-index:999;
+    background:rgba(15,23,42,0.97); border:1px solid rgba(59,130,246,0.3);
+    border-radius:12px; padding:8px; display:none; min-width:160px;
+    backdrop-filter:blur(12px); box-shadow:0 8px 30px rgba(0,0,0,0.5);
+  }
+  .layer-menu.open { display:block; }
+  .layer-option {
+    padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px;
+    display:flex; align-items:center; gap:8px; transition:all 0.2s;
+  }
+  .layer-option svg { width:15px; height:15px; }
+  .layer-option:hover { background:rgba(59,130,246,0.2); }
+  .layer-option.active { background:rgba(59,130,246,0.3); color:#60a5fa; }
+
+  .measure-banner {
+    position:absolute; top:70px; left:50%; transform:translateX(-50%);
+    z-index:1000; background:rgba(245,158,11,0.95); color:#000;
+    padding:8px 16px; border-radius:10px; font-size:13px; font-weight:600;
+    display:none; box-shadow:0 4px 20px rgba(0,0,0,0.4);
+    align-items:center; gap:8px;
+  }
+  .measure-banner.open { display:flex; }
+  .measure-banner svg { width:14px; height:14px; }
+  .measure-banner button { margin-right:8px; padding:2px 8px; border:none; border-radius:4px; cursor:pointer; background:#000; color:#f59e0b; font-weight:700; }
+
+  .auth-screen {
+    position:fixed; inset:0; z-index:3000;
+    background:linear-gradient(135deg,#0a0e1a,#1e293b);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .auth-screen.hidden { display:none; }
+  .auth-card {
+    background:linear-gradient(135deg,#1e293b,#0f172a);
+    border:1px solid rgba(59,130,246,0.3); border-radius:20px;
+    padding:32px; max-width:400px; width:100%;
+    box-shadow:0 20px 60px rgba(0,0,0,0.6);
+  }
+  .auth-logo {
+    width:64px; height:64px; border-radius:16px; margin:0 auto 16px;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 30px rgba(59,130,246,0.5);
+  }
+  .auth-logo svg { width:34px; height:34px; }
+  .auth-card h2 { text-align:center; margin-bottom:6px; font-size:22px; }
+  .auth-card p { text-align:center; color:#94a3b8; font-size:13px; margin-bottom:22px; }
+  .auth-tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .auth-tab {
+    flex:1; padding:9px; text-align:center; border-radius:10px;
+    background:rgba(30,41,59,0.6); border:1px solid rgba(59,130,246,0.2);
+    cursor:pointer; font-size:13px; font-weight:600; color:#94a3b8; transition:all 0.2s;
+  }
+  .auth-tab.active { background:rgba(59,130,246,0.25); border-color:#3b82f6; color:#fff; }
+  .auth-error { color:#ef4444; font-size:12px; text-align:center; margin-top:10px; min-height:16px; }
+
+  /* ============ CRITICAL: White background outside Iraq ============ */
+  .leaflet-container { background:#ffffff !important; }
+  .leaflet-tile-pane { filter:brightness(0.85) contrast(1.1) hue-rotate(180deg) invert(0.05); }
+  .leaflet-tile-pane.dark-off { filter:none; }
+  .leaflet-tile { background:#ffffff !important; }
+  .leaflet-control-zoom a { background:rgba(15,23,42,0.95) !important; color:#3b82f6 !important; border-color:rgba(59,130,246,0.3) !important; }
+  .leaflet-routing-container { display:none !important; }
+
+  /* ============ LIVE MARKER STYLES ============ */
+  .live-marker {
+    position:relative;
+    width:44px; height:44px;
+    pointer-events:auto;
+    will-change:transform;
+  }
+  .live-marker .pulse-ring {
+    position:absolute; inset:0;
+    border-radius:50%;
+    border:2px solid var(--marker-color, #3b82f6);
+    opacity:0;
+    animation:livePulse 2s infinite;
+    will-change:transform, opacity;
+  }
+  @keyframes livePulse {
+    0% { transform:scale(0.5); opacity:0.9; }
+    100% { transform:scale(1.8); opacity:0; }
+  }
+  .live-marker .dot-wrap {
+    position:absolute; inset:50% auto auto 50%;
+    transform:translate(-50%, -50%);
+    width:36px; height:36px;
+    border-radius:50% 50% 50% 0;
+    background:var(--marker-color, #3b82f6);
+    transform-origin:center;
+    display:flex; align-items:center; justify-content:center;
+    border:3px solid #fff;
+    box-shadow:0 4px 12px rgba(0,0,0,0.5);
+    transition:transform 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .live-marker .dot-wrap .initial {
+    transform:rotate(45deg);
+    font-weight:700; color:#fff; font-size:13px;
+  }
+  .live-marker.moving .dot-wrap { animation:bounce 1s infinite; }
+  @keyframes bounce {
+    0%,100% { box-shadow:0 4px 12px rgba(0,0,0,0.5), 0 0 0 0 rgba(139,92,246,0.5); }
+    50% { box-shadow:0 4px 12px rgba(0,0,0,0.5), 0 0 0 8px rgba(139,92,246,0); }
+  }
+  .live-marker .heading-arrow {
+    position:absolute; top:-10px; left:50%;
+    transform:translateX(-50%);
+    width:0; height:0;
+    border-left:7px solid transparent;
+    border-right:7px solid transparent;
+    border-bottom:11px solid var(--marker-color, #3b82f6);
+    filter:drop-shadow(0 0 4px rgba(0,0,0,0.6));
+    transform-origin:50% 26px;
+    transition:transform 0.5s ease;
+    opacity:0;
+  }
+  .live-marker.moving .heading-arrow { opacity:1; }
+  .live-marker .speed-bubble {
+    position:absolute; top:-22px; left:50%;
+    transform:translateX(-50%);
+    background:rgba(15,23,42,0.95);
+    border:1px solid var(--marker-color, #3b82f6);
+    border-radius:8px;
+    padding:2px 7px;
+    font-size:10px; font-weight:700;
+    white-space:nowrap;
+    color:#fff;
+    box-shadow:0 2px 8px rgba(0,0,0,0.5);
+    opacity:0;
+    transition:opacity 0.3s;
+  }
+  .live-marker.moving .speed-bubble { opacity:1; }
+  .live-marker.standing .speed-bubble { display:none; }
+  .live-marker .mode-badge {
+    position:absolute; bottom:-6px; right:-6px;
+    width:18px; height:18px; border-radius:50%;
+    background:#0a0e1a;
+    border:2px solid var(--marker-color, #3b82f6);
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; transition:opacity 0.3s;
+  }
+  .live-marker .mode-badge svg { width:10px; height:10px; }
+  .live-marker.moving .mode-badge { opacity:1; }
+
+  /* ============ OFFLINE FRIEND DOT ============ */
+  .offline-friend-dot {
+    position:relative;
+    width:22px; height:22px;
+  }
+  .offline-friend-dot .ring {
+    position:absolute; inset:0;
+    border-radius:50%;
+    background:var(--dot-color, #64748b);
+    border:2.5px solid #fff;
+    box-shadow:0 2px 8px rgba(0,0,0,0.4);
+    display:flex; align-items:center; justify-content:center;
+    font-size:9px; font-weight:700; color:#fff;
+  }
+  .offline-friend-dot .ring::after {
+    content:'';
+    position:absolute;
+    width:100%; height:100%;
+    border-radius:50%;
+    border:2px solid var(--dot-color, #64748b);
+    opacity:0.4;
+    animation:pulse 2.5s infinite;
+  }
+
+  /* ============ Popup Enhancements ============ */
+  .popup-card {
+    min-width:210px;
+    font-family:'Segoe UI', Tahoma, sans-serif;
+  }
+  .popup-card .popup-name {
+    font-weight:700; font-size:14px; margin-bottom:6px;
+    color:#0f172a;
+  }
+  .popup-card .popup-row {
+    display:flex; align-items:center; gap:6px;
+    font-size:11px; color:#475569; margin-bottom:4px;
+  }
+  .popup-card .popup-row svg { width:12px; height:12px; }
+  .popup-card .popup-status {
+    display:inline-flex; align-items:center; gap:5px;
+    padding:3px 8px; border-radius:20px; font-size:10px; font-weight:700;
+    margin-bottom:6px;
+  }
+  .popup-card .popup-status.online { background:#dcfce7; color:#166534; }
+  .popup-card .popup-status.offline { background:#f1f5f9; color:#475569; }
+  .popup-card .popup-status .dot { width:7px; height:7px; border-radius:50%; }
+  .popup-card .popup-status.online .dot { background:#22c55e; }
+  .popup-card .popup-status.offline .dot { background:#94a3b8; }
+  .popup-card .popup-btn {
+    width:100%; margin-top:8px; padding:7px; border:none; border-radius:6px;
+    background:#3b82f6; color:#fff; cursor:pointer; font-size:11px; font-weight:600;
+    font-family:inherit;
+  }
+  .popup-card .popup-btn:hover { background:#2563eb; }
+  .popup-card .last-seen-time {
+    font-size:10px; color:#64748b; margin-top:4px;
+    padding-top:6px; border-top:1px dashed #e2e8f0;
+  }
+
+  @media (max-width:768px) {
+    .sidebar { width:280px; }
+    .toggle-btn { right:292px; }
+    .routing-panel { left:10px; right:10px; bottom:10px; min-width:auto; }
+    .me-badge span { display:none; }
+    .compass-box { display:none; }
+    .stats-bar { display:none; }
+  }
+  .hidden { display:none !important; }
+  .spinner {
+    width:16px; height:16px; border:2px solid rgba(255,255,255,0.3);
+    border-top-color:#fff; border-radius:50%; animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- ==================== COLORED SVG ICONS ==================== -->
+<svg width="0" height="0" style="position:absolute;" aria-hidden="true">
+  <defs>
+    <symbol id="i-pin" viewBox="0 0 24 24">
+      <path fill="#ef4444" d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/>
+      <circle cx="12" cy="10" r="2.5" fill="#fff"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" stroke="#22c55e" stroke-width="3" stroke-linecap="round" fill="none"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7" stroke="#3b82f6" stroke-width="2.5" fill="none"/>
+      <path d="m20 20-3.5-3.5" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-route" viewBox="0 0 24 24">
+      <circle cx="6" cy="19" r="2.5" fill="#22c55e"/>
+      <circle cx="18" cy="5" r="2.5" fill="#ef4444"/>
+      <path d="M8.5 19h6a4 4 0 0 0 0-8h-5a4 4 0 0 1 0-8H15" stroke="#06b6d4" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6L6 18" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" stroke="#ef4444" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24">
+      <path d="M11 5 6 9H3v6h3l5 4V5z" fill="#22c55e"/>
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a9 9 0 0 1 0 12" stroke="#22c55e" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24">
+      <path d="M11 5 6 9H3v6h3l5 4V5z" fill="#64748b"/>
+      <path d="M22 9l-5 6M17 9l5 6" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-target" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8" stroke="#3b82f6" stroke-width="2" fill="none"/>
+      <circle cx="12" cy="12" r="4" stroke="#3b82f6" stroke-width="2" fill="none"/>
+      <circle cx="12" cy="12" r="1.5" fill="#ef4444"/>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-map" viewBox="0 0 24 24">
+      <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" stroke="#3b82f6" stroke-width="2" fill="rgba(59,130,246,0.15)" stroke-linejoin="round"/>
+      <path d="M9 4v14M15 6v14" stroke="#3b82f6" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24">
+      <path d="M3 17 17 3l4 4L7 21z" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M7 13l2 2M11 9l2 2M15 5l2 2" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" stroke="#8b5cf6" stroke-width="2" fill="none"/>
+      <circle cx="12" cy="12" r="3" fill="#8b5cf6"/>
+    </symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24">
+      <path d="M4 8h3l1.5-2h7L17 8h3v12H4z" fill="rgba(236,72,153,0.2)" stroke="#ec4899" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="12" cy="14" r="3.5" stroke="#ec4899" stroke-width="2" fill="rgba(236,72,153,0.3)"/>
+    </symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24">
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="#06b6d4" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24">
+      <path d="M15 12H4M10 8l-4 4 4 4M14 4h5v16h-5" stroke="#ef4444" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24">
+      <path d="M4 6h16M4 12h16M4 18h16" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <circle cx="9" cy="8" r="3.5" fill="#8b5cf6"/>
+      <path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6" fill="#8b5cf6"/>
+      <circle cx="17" cy="9" r="2.5" fill="#a78bfa"/>
+      <path d="M17 14c2.5 0 5 1.5 5 4.5" fill="#a78bfa"/>
+    </symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="2" fill="#22c55e"/>
+      <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13" stroke="#22c55e" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24">
+      <rect x="7" y="5" width="3.5" height="14" rx="1" fill="#f59e0b"/>
+      <rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="#f59e0b"/>
+    </symbol>
+    <symbol id="i-save" viewBox="0 0 24 24">
+      <path d="M5 4h11l3 3v13H5z" fill="rgba(59,130,246,0.2)" stroke="#3b82f6" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M8 4v5h7V4M8 20v-6h8v6" stroke="#3b82f6" stroke-width="1.5" fill="none"/>
+    </symbol>
+    <symbol id="i-satellite" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3" fill="#8b5cf6"/>
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="rgba(59,130,246,0.15)" stroke="#3b82f6" stroke-width="2"/>
+      <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" stroke="#3b82f6" stroke-width="1.5" fill="none"/>
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z" fill="#f59e0b"/>
+    </symbol>
+    <symbol id="i-mountain" viewBox="0 0 24 24">
+      <path d="m3 19 6-10 4 6 2-3 6 7z" fill="#22c55e"/>
+      <path d="m9 9 2 3-1 1" stroke="#fff" stroke-width="1.5" fill="none"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4L19 6" stroke="#22c55e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 3 2 21h20z" fill="#f59e0b"/>
+      <path d="M12 10v5M12 18h.01" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="#3b82f6"/>
+      <path d="M12 11v5M12 8h.01" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" stroke="#06b6d4" stroke-width="2" fill="none"/>
+      <path d="M12 7v5l3 2" stroke="#06b6d4" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-foot" viewBox="0 0 24 24">
+      <path d="M7 4c1.5 0 2.5 1.2 2.5 3 0 2.5-1.5 4-1.5 6 0 1 .8 1.8 2 1.8 1.8 0 3-1.3 3-3 0-2.2 1.5-5 3-5 1.5 0 2.5 1.5 2.5 3.5 0 5-3.5 9.7-7 9.7-2.5 0-4-1.8-4-4.5 0-2.5 1-4 1-6C8.5 6 8 4 7 4z" fill="#3b82f6"/>
+    </symbol>
+    <symbol id="i-run" viewBox="0 0 24 24">
+      <circle cx="15" cy="4" r="2" fill="#f59e0b"/>
+      <path d="m6 21 3-6 3 2 1 4M9 15l-2-4 4-3 3 2 3 1M13 8l2-3 3 2" stroke="#f59e0b" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-car" viewBox="0 0 24 24">
+      <path d="M5 16v-3l2-5h10l2 5v3" fill="#ef4444"/>
+      <path d="M3 16h18v3h-3v-2H6v2H3z" fill="#ef4444"/>
+      <circle cx="7.5" cy="16" r="1.5" fill="#fff"/>
+      <circle cx="16.5" cy="16" r="1.5" fill="#fff"/>
+    </symbol>
+    <symbol id="i-stand" viewBox="0 0 24 24">
+      <circle cx="12" cy="5" r="2" fill="#22c55e"/>
+      <path d="M12 7v8M8 10h8M9 21l3-6 3 6" stroke="#22c55e" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24">
+      <path d="m12 3 2.7 5.7 6.3.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.3-.9z" fill="#f59e0b" stroke="#f59e0b" stroke-width="1"/>
+    </symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24">
+      <path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#fbbf24" stroke="#fbbf24" stroke-width="1"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- AUTH SCREEN -->
+<div class="auth-screen" id="authScreen">
+  <div class="auth-card">
+    <div class="auth-logo"><svg><use href="#i-pin"/></svg></div>
+    <h2>GPS Tracker Pro</h2>
+    <p>تتبع أصدقاءك لحظياً على الخريطة</p>
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">تسجيل دخول</div>
+      <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">حساب جديد</div>
+    </div>
+    <div id="registerFields" style="display:none;">
+      <input type="text" id="regName" placeholder="اسمك الكامل" autocomplete="off">
+    </div>
+    <input type="email" id="authEmail" placeholder="البريد الإلكتروني" autocomplete="email">
+    <input type="password" id="authPassword" placeholder="كلمة المرور (6 أحرف على الأقل)" autocomplete="current-password">
+    <button class="btn btn-primary" id="authBtn" onclick="handleAuth()">تسجيل الدخول</button>
+    <div class="auth-error" id="authError"></div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div id="map"></div>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon"><svg><use href="#i-pin"/></svg></div>
+    <div>
+      <div>GPS Tracker Pro</div>
+      <div style="font-size:11px; color:#94a3b8; font-weight:400;">تتبع حي لحظي</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="me-badge">
+      <div class="me-avatar" id="meAvatar">?</div>
+      <span id="meName">...</span>
+      <div class="status-dot" id="myStatusDot"></div>
+    </div>
+    <button class="icon-btn" onclick="toggleFullscreen()" title="ملء الشاشة (F)"><svg><use href="#i-fullscreen"/></svg></button>
+    <button class="icon-btn danger" onclick="logout()" title="تسجيل خروج"><svg><use href="#i-logout"/></svg></button>
+  </div>
+</div>
+
+<button class="toggle-btn" id="toggleSidebar" title="القائمة"><svg><use href="#i-menu"/></svg></button>
+
+<div class="map-controls">
+  <button class="map-ctrl-btn" onclick="goToMyLocation()" title="موقعي (L)"><svg><use href="#i-target"/></svg></button>
+  <button class="map-ctrl-btn" onclick="toggleLayerMenu()" title="نوع الخريطة"><svg><use href="#i-map"/></svg></button>
+  <button class="map-ctrl-btn" id="measureBtn" onclick="toggleMeasure()" title="قياس المسافة"><svg><use href="#i-ruler"/></svg></button>
+  <button class="map-ctrl-btn" id="accuracyBtn" onclick="toggleAccuracyCircles()" title="دوائر الدقة"><svg><use href="#i-circle"/></svg></button>
+  <button class="map-ctrl-btn" onclick="exportMapImage()" title="تصدير صورة"><svg><use href="#i-camera"/></svg></button>
+</div>
+
+<div class="layer-menu" id="layerMenu">
+  <div class="layer-option active" data-layer="osm" onclick="setMapLayer('osm')"><svg><use href="#i-globe"/></svg> عادي</div>
+  <div class="layer-option" data-layer="dark" onclick="setMapLayer('dark')"><svg><use href="#i-moon"/></svg> داكن</div>
+  <div class="layer-option" data-layer="satellite" onclick="setMapLayer('satellite')"><svg><use href="#i-satellite"/></svg> أقمار صناعية</div>
+  <div class="layer-option" data-layer="terrain" onclick="setMapLayer('terrain')"><svg><use href="#i-mountain"/></svg> تضاريس</div>
+</div>
+
+<div class="measure-banner" id="measureBanner">
+  <svg><use href="#i-ruler"/></svg>
+  <span>انقر على الخريطة لقياس المسافة — <b id="measureInfo"></b></span>
+  <button onclick="toggleMeasure()">إلغاء</button>
+</div>
+
+<div class="compass-box" id="compassBox">
+  <div class="compass-needle">
+    <div class="compass-north">N</div>
+    <div class="compass-arrow" id="compassArrow"></div>
+  </div>
+  <div class="compass-speed" id="speedDisplay">0 كم/س</div>
+  <div class="compass-heading" id="headingDisplay">—°</div>
+</div>
+
+<div class="stats-bar" id="statsBar">
+  <div class="stat-chip"><svg><use href="#i-users"/></svg> <b id="statFriends">0</b> صديق</div>
+  <div class="stat-chip"><svg><use href="#i-radio"/></svg> <b id="statOnline">0</b> متصل</div>
+  <div class="stat-chip"><svg><use href="#i-target"/></svg> <b id="statAccuracy">—</b>م دقة</div>
+</div>
+
+<div class="sidebar" id="sidebar">
+  <div class="section">
+    <div class="section-title">موقعي الحالي</div>
+    <button class="btn btn-success" onclick="startSharing()" id="shareBtn"><svg><use href="#i-radio"/></svg> بدء مشاركة موقعي</button>
+    <button class="btn btn-warning hidden" onclick="stopSharing()" id="stopShareBtn"><svg><use href="#i-pause"/></svg> إيقاف المشاركة</button>
+    <div id="myCoords" style="font-size:11px; color:#94a3b8; margin-top:10px; font-family:monospace;"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">إضافة صديق</div>
+    <input type="email" id="friendEmail" placeholder="بريد الصديق الإلكتروني" autocomplete="off">
+    <button class="btn btn-primary" onclick="addFriend()"><svg><use href="#i-plus"/></svg> إضافة صديق</button>
+    <div style="font-size:11px; color:#64748b; margin-top:8px; line-height:1.5;">
+      سيظهر صديقك على الخريطة تلقائياً عندما يشارك موقعه.
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">الأماكن المفضلة</div>
+    <input type="text" id="placeName" placeholder="اسم المكان (مثال: المنزل)">
+    <button class="btn btn-primary btn-sm" style="width:100%;" onclick="saveCurrentPlace()"><svg><use href="#i-save"/></svg> حفظ موقعي الحالي</button>
+    <div id="placesList" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">الأصدقاء المتتبعون</div>
+    <div id="usersList"></div>
+  </div>
+</div>
+
+<div class="routing-panel hidden" id="routingPanel">
+  <h4><svg><use href="#i-route"/></svg> المسار إلى الوجهة</h4>
+  <input type="text" id="destSearch" placeholder="ابحث عن وجهة أو إحداثيات">
+  <button class="btn btn-primary btn-sm" style="width:100%; margin-bottom:8px;" onclick="searchDestination()"><svg><use href="#i-search"/></svg> بحث</button>
+  <button class="btn btn-danger btn-sm" style="width:100%;" onclick="clearRoute()"><svg><use href="#i-x"/></svg> إلغاء المسار</button>
+  <div class="route-info" id="routeInfo"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  signOut, onAuthStateChanged, updateProfile
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import {
+  getDatabase, ref, set, get, onValue, onDisconnect,
+  remove, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBet2xAAVEFKoP2rL9FFIdj9xZc2sgRnFI",
+  authDomain: "gps-tracker-e4e2d.firebaseapp.com",
+  databaseURL: "https://gps-tracker-e4e2d-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "gps-tracker-e4e2d",
+  storageBucket: "gps-tracker-e4e2d.firebasestorage.app",
+  messagingSenderId: "6085466755",
+  appId: "1:6085466755:web:fb04c9e492bda88241d9b6"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+// ==================== SVG HELPERS ====================
+const ICONS = {
+  pin: '<svg class="svg-icon"><use href="#i-pin"/></svg>',
+  route: '<svg class="svg-icon"><use href="#i-route"/></svg>',
+  x: '<svg class="svg-icon"><use href="#i-x"/></svg>',
+  trash: '<svg class="svg-icon"><use href="#i-trash"/></svg>',
+  volume: '<svg class="svg-icon"><use href="#i-volume"/></svg>',
+  mute: '<svg class="svg-icon"><use href="#i-mute"/></svg>',
+  clock: '<svg class="svg-icon"><use href="#i-clock"/></svg>',
+  foot: '<svg class="svg-icon"><use href="#i-foot"/></svg>',
+  run: '<svg class="svg-icon"><use href="#i-run"/></svg>',
+  car: '<svg class="svg-icon"><use href="#i-car"/></svg>',
+  stand: '<svg class="svg-icon"><use href="#i-stand"/></svg>',
+  target: '<svg class="svg-icon"><use href="#i-target"/></svg>'
+};
+
+// ==================== IRAQ-ONLY MAP WITH WHITE OUTSIDE ====================
+// 🇮🇶 حدود العراق الدقيقة (GeoJSON polygon - simplified)
+const IRAQ_POLYGON = [
+  [37.38, 42.36], [37.06, 44.79], [37.16, 44.29], [36.60, 44.80],
+  [36.20, 45.40], [35.80, 45.60], [35.30, 45.40], [34.80, 45.80],
+  [34.40, 45.50], [33.90, 45.55], [33.50, 45.80], [33.20, 46.20],
+  [32.90, 46.50], [32.50, 47.00], [32.10, 47.40], [31.80, 47.70],
+  [31.50, 47.90], [31.00, 47.90], [30.60, 48.00], [30.30, 48.10],
+  [30.10, 48.40], [29.90, 48.50], [29.60, 48.40], [29.40, 48.20],
+  [29.20, 47.90], [29.06, 47.70], [29.10, 47.40], [29.30, 47.10],
+  [29.60, 46.80], [29.90, 46.50], [30.10, 46.20], [30.20, 45.80],
+  [30.20, 45.40], [30.10, 45.00], [30.10, 44.50], [30.20, 44.00],
+  [30.40, 43.50], [30.60, 43.00], [30.90, 42.50], [31.20, 42.00],
+  [31.50, 41.50], [31.80, 41.00], [32.20, 40.50], [32.50, 40.00],
+  [32.80, 39.50], [33.10, 39.00], [33.40, 38.60], [33.80, 38.50],
+  [34.20, 38.60], [34.60, 38.90], [35.00, 39.20], [35.30, 39.50],
+  [35.60, 39.80], [35.90, 40.10], [36.20, 40.40], [36.50, 40.80],
+  [36.80, 41.20], [37.10, 41.60], [37.30, 42.00], [37.38, 42.36]
+];
+
+// Bounding box للعراق (للتقييد)
+const IRAQ_BOUNDS = L.latLngBounds(
+  L.latLng(29.06, 38.79),
+  L.latLng(37.38, 48.57)
+);
+
+const map = L.map('map', {
+  zoomControl: true,
+  attributionControl: false,
+  maxBounds: IRAQ_BOUNDS,
+  maxBoundsViscosity: 1.0,
+  minZoom: 6,
+  maxZoom: 18,
+  zoomSnap: 0.5,
+  zoomDelta: 0.5,
+  wheelPxPerZoomLevel: 90,
+  inertia: true,
+  inertiaDeceleration: 3000,
+  worldCopyJump: false
+}).setView([33.3152, 44.3661], 7);
+
+// ============ CRITICAL: Mask everything OUTSIDE Iraq with white ============
+// SVG overlay technique: draw a huge white rectangle with a hole for Iraq
+// The hole reveals the map tiles inside Iraq; everything else = white
+let iraqMaskSvg = null;
+
+function createIraqMask() {
+  if (iraqMaskSvg) return;
+  
+  // Create an SVG mask layer
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('id', 'iraq-mask-svg');
+  svg.style.position = 'absolute';
+  svg.style.top = '0';
+  svg.style.left = '0';
+  svg.style.width = '100%';
+  svg.style.height = '100%';
+  svg.style.pointerEvents = 'none';
+  svg.style.zIndex = '450'; // above tiles, below markers (markers are 500+)
+  
+  // Get map container size
+  const container = map.getContainer();
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  
+  // Create a huge white rect with a polygon hole (evenodd)
+  // The polygon is drawn in screen coordinates
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('fill', '#ffffff');
+  path.setAttribute('fill-rule', 'evenodd');
+  path.setAttribute('id', 'iraq-mask-path');
+  svg.appendChild(path);
+  
+  // Add to map pane (above tile pane)
+  container.appendChild(svg);
+  iraqMaskSvg = svg;
+  
+  updateIraqMask();
+}
+
+function updateIraqMask() {
+  if (!iraqMaskSvg) return;
+  
+  const path = document.getElementById('iraq-mask-path');
+  if (!path) return;
+  
+  const container = map.getContainer();
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  
+  // Reset size
+  iraqMaskSvg.setAttribute('width', w);
+  iraqMaskSvg.setAttribute('height', h);
+  iraqMaskSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  
+  // Get map bounds
+  const bounds = map.getBounds();
+  const sw = bounds.getSouthWest();
+  const ne = bounds.getNorthEast();
+  
+  // If view is entirely within Iraq, no mask needed (all visible)
+  if (IRAQ_BOUNDS.contains(bounds)) {
+    path.setAttribute('d', '');
+    return;
+  }
+  
+  // Build path: outer rectangle (screen) + inner polygon (Iraq in screen coords)
+  // Even-odd fill: outer filled, inner hole
+  let d = `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z `;
+  
+  // Inner polygon: convert IRAQ_POLYGON lat/lng to screen points
+  const pts = IRAQ_POLYGON.map(([lat, lng]) => {
+    const p = map.latLngToContainerPoint([lat, lng]);
+    return `${p.x},${p.y}`;
+  });
+  
+  d += `M ${pts.join(' L ')} Z`;
+  path.setAttribute('d', d);
+}
+
+// Update mask on map move/zoom
+map.on('move zoom moveend zoomend resize', updateIraqMask);
+map.on('resize', () => setTimeout(updateIraqMask, 100));
+
+// ============ TILE LAYERS ============
+const TILE_LAYERS = {
+  osm: {
+    url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    maxZoom: 19, dark: true
+  },
+  dark: {
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    maxZoom: 19, dark: false
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    maxZoom: 18, dark: false
+  },
+  terrain: {
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    maxZoom: 16, dark: false
+  }
+};
+
+let currentTileLayer = null;
+let currentLayerName = localStorage.getItem('gps_layer') || 'osm';
+
+function applyTileLayer(name) {
+  const cfg = TILE_LAYERS[name] || TILE_LAYERS.osm;
+  if (currentTileLayer) map.removeLayer(currentTileLayer);
+  currentTileLayer = L.tileLayer(cfg.url, {
+    maxZoom: cfg.maxZoom,
+    referrerPolicy: 'origin',
+    crossOrigin: true,
+    updateWhenZooming: false,
+    updateWhenIdle: true,
+    keepBuffer: 2
+  }).addTo(map);
+  const pane = document.querySelector('.leaflet-tile-pane');
+  if (pane) pane.classList.toggle('dark-off', !cfg.dark);
+  currentLayerName = name;
+  localStorage.setItem('gps_layer', name);
+  document.querySelectorAll('.layer-option').forEach(el =>
+    el.classList.toggle('active', el.dataset.layer === name));
+}
+applyTileLayer(currentLayerName);
+
+// Create mask after map is ready
+setTimeout(() => {
+  createIraqMask();
+  // Re-trigger on resize
+  window.addEventListener('resize', () => setTimeout(updateIraqMask, 50));
+}, 200);
+
+// ==================== STATE ====================
+let currentUser = null;
+let userProfile = null;
+let myLocation = null;
+let myMarker = null;
+let myAccuracyCircle = null;
+let watchId = null;
+let isSharing = false;
+
+let friendMarkers = {};
+let friendOfflineMarkers = {};    // NEW: offline friend dots
+let friendAccuracyCircles = {};
+let friendTrails = {};
+let friendTrailPoints = {};
+let friendData = {};
+let friendMotionState = {};
+
+let routingControl = null;
+let friendsList = [];
+let friendUnsubscribers = [];
+let mutedFriends = new Set(JSON.parse(localStorage.getItem('gps_muted') || '[]'));
+let showAccuracyCircles = localStorage.getItem('gps_accuracy') === '1';
+let places = JSON.parse(localStorage.getItem('gps_places') || '[]');
+
+let measureMode = false;
+let measurePoints = [];
+let measureLine = null;
+let measureMarkers = [];
+
+let mySpeed = 0;
+let myHeading = 0;
+
+// ==================== LIVE MOTION ENGINE ====================
+const ANIM_DURATION = 700;
+const MODE_THRESHOLDS = { STILL: 0.5, WALK: 2.5, RUN: 6, VEHICLE: 25 };
+
+function getMotionMode(speedMps) {
+  if (speedMps < MODE_THRESHOLDS.STILL) return 'still';
+  if (speedMps < MODE_THRESHOLDS.WALK) return 'walk';
+  if (speedMps < MODE_THRESHOLDS.RUN) return 'run';
+  return 'vehicle';
+}
+
+function modeInfo(mode) {
+  return {
+    still:   { icon: 'stand', label: 'واقف', color: '#22c55e' },
+    walk:    { icon: 'foot',  label: 'يمشي', color: '#3b82f6' },
+    run:     { icon: 'run',   label: 'يجري', color: '#f59e0b' },
+    vehicle: { icon: 'car',   label: 'في سيارة', color: '#ef4444' }
+  }[mode] || { icon: 'info', label: '—', color: '#64748b' };
+}
+
+function ensureMotionState(uid) {
+  if (!friendMotionState[uid]) {
+    friendMotionState[uid] = {
+      currentLat: null, currentLng: null,
+      targetLat: null, targetLng: null,
+      startLat: null, startLng: null,
+      startTime: 0, animating: false,
+      heading: 0, speed: 0, mode: 'still',
+      rafId: null, lastUpdate: 0,
+      dirty: false
+    };
+  }
+  return friendMotionState[uid];
+}
+
+function updateFriendPosition(uid, lat, lng, name, online, accuracy) {
+  const st = ensureMotionState(uid);
+
+  if (st.currentLat == null) {
+    st.currentLat = lat; st.currentLng = lng;
+    st.targetLat = lat; st.targetLng = lng;
+    st.heading = 0; st.speed = 0; st.mode = 'still';
+    st.lastUpdate = Date.now();
+    placeOrUpdateFriendMarker(uid, name, online);
+    return;
+  }
+
+  if (st.currentLat === lat && st.currentLng === lng) return;
+
+  const now = Date.now();
+  const dt = (now - (st.lastUpdate || now)) / 1000;
+  const dist = distanceBetween(st.currentLat, st.currentLng, lat, lng);
+  const heading = bearingBetween(st.currentLat, st.currentLng, lat, lng);
+  const speed = dt > 0 ? Math.min(dist / Math.max(dt, 0.5), 50) : 0;
+
+  st.startLat = st.currentLat;
+  st.startLng = st.currentLng;
+  st.targetLat = lat;
+  st.targetLng = lng;
+  st.startTime = performance.now();
+  st.heading = heading;
+  st.speed = speed;
+  st.mode = getMotionMode(speed);
+  st.lastUpdate = now;
+  st.animating = true;
+
+  friendData[uid] = {
+    ...friendData[uid], lat, lng, name, online, accuracy,
+    heading, speed, mode: st.mode, speedKmh: speed * 3.6
+  };
+
+  placeOrUpdateFriendMarker(uid, name, online);
+
+  if (!st.rafId) animateFriendMarker(uid);
+  recordTrailPoint(uid, lat, lng, st.mode);
+}
+
+function animateFriendMarker(uid) {
+  const st = friendMotionState[uid];
+  if (!st || !st.animating) { if (st) st.rafId = null; return; }
+
+  const now = performance.now();
+  const t = Math.min((now - st.startTime) / ANIM_DURATION, 1);
+  const eased = 1 - Math.pow(1 - t, 3);
+
+  st.currentLat = st.startLat + (st.targetLat - st.startLat) * eased;
+  st.currentLng = st.startLng + (st.targetLng - st.startLng) * eased;
+
+  const marker = friendMarkers[uid];
+  if (marker) {
+    marker.setLatLng([st.currentLat, st.currentLng]);
+    if (st.dirty) {
+      updateMarkerVisuals(uid);
+      st.dirty = false;
+    }
+  }
+
+  if (friendAccuracyCircles[uid]) {
+    friendAccuracyCircles[uid].setLatLng([st.currentLat, st.currentLng]);
+  }
+
+  if (t < 1) {
+    st.rafId = requestAnimationFrame(() => animateFriendMarker(uid));
+  } else {
+    st.animating = false;
+    st.rafId = null;
+    updateMarkerVisuals(uid);
+    setTimeout(() => {
+      if (!st.animating) {
+        st.speed = 0;
+        st.mode = 'still';
+        if (friendData[uid]) {
+          friendData[uid].speed = 0;
+          friendData[uid].mode = 'still';
+          friendData[uid].speedKmh = 0;
+        }
+        updateMarkerVisuals(uid);
+        scheduleFriendListRender();
+      }
+    }, 1500);
+  }
+}
+
+// ============ ONLINE MARKER (live) ============
+function placeOrUpdateFriendMarker(uid, name, online) {
+  const st = ensureMotionState(uid);
+  const color = colorHexFor(uid);
+  const initial = esc(name).charAt(0).toUpperCase();
+
+  // Remove offline dot if exists
+  if (friendOfflineMarkers[uid]) {
+    map.removeLayer(friendOfflineMarkers[uid]);
+    delete friendOfflineMarkers[uid];
+  }
+
+  if (!friendMarkers[uid]) {
+    const icon = L.divIcon({
+      className: 'live-marker-wrap',
+      html: `
+        <div class="live-marker" id="lm-${uid}" style="--marker-color:${color}">
+          <div class="pulse-ring"></div>
+          <div class="dot-wrap"><span class="initial">${initial}</span></div>
+          <div class="heading-arrow"></div>
+          <div class="speed-bubble">0 كم/س</div>
+          <div class="mode-badge">${ICONS.foot}</div>
+        </div>
+      `,
+      iconSize: [44, 44],
+      iconAnchor: [22, 38],
+      popupAnchor: [0, -36]
+    });
+
+    friendMarkers[uid] = L.marker([st.currentLat, st.currentLng], {
+      icon, zIndexOffset: 500
+    }).addTo(map).bindPopup(buildFriendPopup(friendData[uid] || { name, online }, uid));
+
+    friendMarkers[uid].on('click', () => focusFriend(uid));
+  } else {
+    friendMarkers[uid].setPopupContent(buildFriendPopup(friendData[uid] || { name, online }, uid));
+  }
+  updateMarkerVisuals(uid);
+}
+
+// ============ OFFLINE FRIEND DOT (NEW) ============
+function placeOfflineFriendDot(uid, name, lat, lng, lastSeen) {
+  // Remove live marker if exists
+  if (friendMarkers[uid]) {
+    map.removeLayer(friendMarkers[uid]);
+    delete friendMarkers[uid];
+  }
+  
+  if (!lat || !lng) return; // no last known position
+  
+  const color = '#64748b'; // gray for offline
+  const initial = esc(name).charAt(0).toUpperCase();
+  
+  // Remove existing offline dot
+  if (friendOfflineMarkers[uid]) {
+    map.removeLayer(friendOfflineMarkers[uid]);
+    delete friendOfflineMarkers[uid];
+  }
+  
+  const icon = L.divIcon({
+    className: 'offline-friend-dot-wrap',
+    html: `
+      <div class="offline-friend-dot" style="--dot-color:${color}">
+        <div class="ring">${initial}</div>
+      </div>
+    `,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    popupAnchor: [0, -11]
+  });
+  
+  friendOfflineMarkers[uid] = L.marker([lat, lng], {
+    icon,
+    zIndexOffset: 300
+  }).addTo(map).bindPopup(buildFriendPopup(friendData[uid] || { name, online: false, lastSeen }, uid));
+  
+  friendOfflineMarkers[uid].on('click', () => focusFriend(uid));
+}
+
+function updateMarkerVisuals(uid) {
+  const d = friendData[uid];
+  const st = friendMotionState[uid];
+  if (!d || !st) return;
+
+  const el = document.getElementById(`lm-${uid}`);
+  if (!el) return;
+
+  const isMoving = st.mode !== 'still' && st.speed > MODE_THRESHOLDS.STILL;
+  el.classList.toggle('moving', isMoving);
+  el.classList.toggle('standing', !isMoving);
+
+  const arrow = el.querySelector('.heading-arrow');
+  if (arrow) {
+    arrow.style.transform = `translateX(-50%) rotate(${st.heading}deg)`;
+    arrow.style.transformOrigin = '50% 26px';
+  }
+  const bubble = el.querySelector('.speed-bubble');
+  if (bubble) bubble.textContent = `${Math.round((st.speed || 0) * 3.6)} كم/س`;
+
+  const badge = el.querySelector('.mode-badge');
+  if (badge) {
+    const info = modeInfo(st.mode);
+    badge.innerHTML = ICONS[info.icon];
+    badge.style.borderColor = info.color;
+  }
+  el.style.setProperty('--marker-color', isMoving ? modeInfo(st.mode).color : (d.online ? colorHexFor(uid) : '#64748b'));
+}
+
+function bearingBetween(lat1, lng1, lat2, lng2) {
+  const φ1 = lat1 * Math.PI / 180;
+  const φ2 = lat2 * Math.PI / 180;
+  const Δλ = (lng2 - lng1) * Math.PI / 180;
+  const y = Math.sin(Δλ) * Math.cos(φ2);
+  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+  const θ = Math.atan2(y, x);
+  return ((θ * 180 / Math.PI) + 360) % 360;
+}
+
+let renderPending = false;
+function scheduleFriendListRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => {
+    renderFriendsList();
+    renderPending = false;
+  });
+}
+
+// ==================== POPUP BUILDER ====================
+function buildFriendPopup(d, uid) {
+  const st = friendMotionState[uid] || { mode: 'still', speed: 0, heading: 0 };
+  const modeInf = modeInfo(st.mode);
+  const kmh = Math.round((st.speed || 0) * 3.6);
+  const isMoving = st.mode !== 'still' && st.speed > MODE_THRESHOLDS.STILL;
+  const isOnline = d.online;
+  
+  // Last seen time formatting
+  let lastSeenText = '';
+  let lastSeenFull = '';
+  if (d.lastSeen) {
+    lastSeenText = timeAgo(d.lastSeen);
+    lastSeenFull = formatFullDateTime(d.lastSeen);
+  }
+  
+  // Status badge
+  const statusHtml = isOnline
+    ? `<div class="popup-status online"><span class="dot"></span> متصل الآن</div>`
+    : `<div class="popup-status offline"><span class="dot"></span> غير متصل</div>`;
+  
+  // Last seen section (always shown if data exists, especially when offline)
+  let lastSeenHtml = '';
+  if (d.lastSeen) {
+    lastSeenHtml = `
+      <div class="last-seen-time">
+        <div style="display:flex; align-items:center; gap:4px; margin-bottom:2px;">
+          <svg style="width:11px; height:11px;"><use href="#i-clock"/></svg>
+          <b>${isOnline ? 'آخر نشاط:' : 'آخر ظهور:'}</b> ${lastSeenText}
+        </div>
+        <div style="color:#94a3b8; font-size:10px; direction:ltr; text-align:right;">${lastSeenFull}</div>
+      </div>
+    `;
+  } else if (!isOnline) {
+    lastSeenHtml = `<div class="last-seen-time" style="color:#94a3b8;">آخر ظهور: غير معروف</div>`;
+  }
+  
+  // Movement info (only when online & moving)
+  const moveHtml = (isOnline && isMoving)
+    ? `<div class="popup-row">${ICONS[modeInf.icon]} ${modeInf.label} · ${kmh} كم/س</div>`
+    : '';
+  
+  // Coords
+  const coordsHtml = (d.lat != null && d.lng != null)
+    ? `<div class="popup-row" style="direction:ltr; font-family:monospace;">${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}</div>`
+    : '';
+  
+  // Accuracy
+  const accHtml = d.accuracy
+    ? `<div class="popup-row">الدقة: ${d.accuracy}م</div>`
+    : '';
+  
+  // Route button (only if we have location + my location)
+  const routeBtnHtml = (d.lat != null && myLocation)
+    ? `<button class="popup-btn" onclick="routeTo('${uid}')">التوجيه إليه</button>`
+    : '';
+  
+  return `
+    <div class="popup-card">
+      <div class="popup-name">${esc(d.name || 'صديق')}</div>
+      ${statusHtml}
+      ${moveHtml}
+      ${coordsHtml}
+      ${accHtml}
+      ${lastSeenHtml}
+      ${routeBtnHtml}
+    </div>
+  `;
+}
+
+// ==================== DATE/TIME FORMATTING ====================
+function formatFullDateTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hour = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const sec = String(d.getSeconds()).padStart(2, '0');
+  return `${year}/${month}/${day} - ${hour}:${min}:${sec}`;
+}
+
+function timeAgo(ts) {
+  if (!ts) return 'غير متصل';
+  const diff = Date.now() - ts;
+  if (diff < 0) return 'الآن';
+  const secs = Math.floor(diff / 1000);
+  if (secs < 60) return `قبل ${secs} ثانية`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `قبل ${mins} دقيقة`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `قبل ${hrs} ساعة`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `قبل ${days} يوم`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `قبل ${months} شهر`;
+  return `قبل ${Math.floor(months / 12)} سنة`;
+}
+
+// ==================== TOAST ====================
+function toast(msg, type = 'info', duration = 3000) {
+  const c = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  const iconMap = { success: 'check', warning: 'alert', error: 'alert', info: 'info' };
+  el.className = `toast ${type}`;
+  el.innerHTML = `<svg><use href="#i-${iconMap[type] || 'info'}"/></svg><div>${msg}</div>`;
+  c.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, duration);
+}
+
+// ==================== AUTH ====================
+let authMode = 'login';
+window.switchAuthTab = (mode) => {
+  authMode = mode;
+  document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+  document.getElementById('registerFields').style.display = mode === 'register' ? 'block' : 'none';
+  document.getElementById('authBtn').textContent = mode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
+  document.getElementById('authError').textContent = '';
+};
+
+window.handleAuth = async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const errEl = document.getElementById('authError');
+  const btn = document.getElementById('authBtn');
+  errEl.textContent = '';
+
+  if (!email || !password) { errEl.textContent = 'أدخل البريد وكلمة المرور'; return; }
+  if (password.length < 6) { errEl.textContent = 'كلمة المرور 6 أحرف على الأقل'; return; }
+
+  btn.innerHTML = '<div class="spinner"></div>';
+  btn.disabled = true;
+
+  try {
+    if (authMode === 'register') {
+      const name = document.getElementById('regName').value.trim();
+      if (!name) throw new Error('أدخل اسمك');
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: name });
+      await set(ref(db, `users/${cred.user.uid}`), {
+        name, email: email.toLowerCase(),
+        createdAt: serverTimestamp()
+      });
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+  } catch (err) {
+    const msgs = {
+      'auth/email-already-in-use': 'البريد مستخدم مسبقاً',
+      'auth/invalid-email': 'بريد غير صحيح',
+      'auth/weak-password': 'كلمة المرور ضعيفة',
+      'auth/user-not-found': 'لا يوجد حساب بهذا البريد',
+      'auth/wrong-password': 'كلمة المرور خاطئة',
+      'auth/invalid-credential': 'بيانات الدخول خاطئة',
+      'auth/operation-not-allowed': 'تسجيل الدخول بـ Email/Password غير مفعّل في Firebase'
+    };
+    errEl.textContent = msgs[err.code] || err.message;
+  } finally {
+    btn.innerHTML = authMode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
+    btn.disabled = false;
+  }
+};
+
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    currentUser = user;
+    const snap = await get(ref(db, `users/${user.uid}`));
+    userProfile = snap.exists() ? snap.val() : { name: user.displayName || 'مستخدم', email: user.email };
+
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('meName').textContent = userProfile.name;
+    document.getElementById('meAvatar').textContent = userProfile.name.charAt(0).toUpperCase();
+
+    await loadFriends();
+    renderPlaces();
+    startPresenceHeartbeat();
+    requestNotificationPermission();
+  } else {
+    currentUser = null;
+    cleanup();
+    document.getElementById('authScreen').classList.remove('hidden');
+  }
+});
+
+window.logout = async () => {
+  if (isSharing) await stopSharing();
+  if (currentUser) await remove(ref(db, `locations/${currentUser.uid}`));
+  await signOut(auth);
+};
+
+function startPresenceHeartbeat() {
+  const statusRef = ref(db, `status/${currentUser.uid}`);
+  set(statusRef, { online: true, lastSeen: serverTimestamp() });
+  onDisconnect(statusRef).set({ online: false, lastSeen: serverTimestamp() });
+}
+
+// ==================== SHARING ====================
+window.startSharing = () => {
+  if (!navigator.geolocation) return toast('المتصفح لا يدعم تحديد الموقع', 'error');
+  if (isSharing) return;
+
+  let firstFix = true;
+  watchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      myLocation = {
+        lat: pos.coords.latitude, lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        speed: pos.coords.speed || 0, heading: pos.coords.heading || 0
+      };
+      mySpeed = myLocation.speed; myHeading = myLocation.heading;
+
+      document.getElementById('myCoords').innerHTML =
+        `موقع: ${myLocation.lat.toFixed(5)}, ${myLocation.lng.toFixed(5)}<br>الدقة: ${Math.round(myLocation.accuracy)}م`;
+      document.getElementById('statAccuracy').textContent = Math.round(myLocation.accuracy);
+
+      updateMyMarker();
+      updateCompass();
+
+      if (currentUser) {
+        const locRef = ref(db, `locations/${currentUser.uid}`);
+        await set(locRef, {
+          lat: myLocation.lat, lng: myLocation.lng,
+          accuracy: Math.round(myLocation.accuracy),
+          name: userProfile.name, updatedAt: serverTimestamp(), sharing: true
+        });
+        onDisconnect(locRef).remove();
+      }
+
+      if (firstFix) {
+        map.setView([myLocation.lat, myLocation.lng], 13, { animate: true });
+        firstFix = false;
+        toast('تم تحديد موقعك بنجاح', 'success');
+      }
+    },
+    (err) => toast('فشل تحديد الموقع: ' + err.message, 'error', 5000),
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+  );
+
+  isSharing = true;
+  document.getElementById('shareBtn').classList.add('hidden');
+  document.getElementById('stopShareBtn').classList.remove('hidden');
+  document.getElementById('myStatusDot').classList.remove('offline');
+};
+
+window.stopSharing = async () => {
+  if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  isSharing = false;
+  document.getElementById('shareBtn').classList.remove('hidden');
+  document.getElementById('stopShareBtn').classList.add('hidden');
+  document.getElementById('myStatusDot').classList.add('offline');
+  if (myAccuracyCircle) { map.removeLayer(myAccuracyCircle); myAccuracyCircle = null; }
+  if (currentUser) {
+    await remove(ref(db, `locations/${currentUser.uid}`));
+    if (myMarker) { map.removeLayer(myMarker); myMarker = null; }
+  }
+};
+
+function updateMyMarker() {
+  if (!myLocation) return;
+  const latlng = [myLocation.lat, myLocation.lng];
+  if (myMarker) {
+    myMarker.setLatLng(latlng);
+  } else {
+    const icon = L.divIcon({
+      className: 'live-marker-wrap',
+      html: `
+        <div class="live-marker" id="lm-me" style="--marker-color:#22c55e">
+          <div class="pulse-ring"></div>
+          <div class="dot-wrap"><span class="initial">أنا</span></div>
+          <div class="heading-arrow"></div>
+          <div class="speed-bubble">0 كم/س</div>
+          <div class="mode-badge">${ICONS.stand}</div>
+        </div>
+      `,
+      iconSize: [44, 44], iconAnchor: [22, 38], popupAnchor: [0, -36]
+    });
+    myMarker = L.marker(latlng, { icon, zIndexOffset: 1000 }).addTo(map).bindPopup('<b>موقعي الحالي</b>');
+  }
+  const el = document.getElementById('lm-me');
+  if (el) {
+    const mode = getMotionMode(mySpeed || 0);
+    const isMoving = mode !== 'still';
+    el.classList.toggle('moving', isMoving);
+    el.classList.toggle('standing', !isMoving);
+    const arrow = el.querySelector('.heading-arrow');
+    if (arrow) {
+      arrow.style.transform = `translateX(-50%) rotate(${myHeading || 0}deg)`;
+      arrow.style.transformOrigin = '50% 26px';
+    }
+    const bubble = el.querySelector('.speed-bubble');
+    if (bubble) bubble.textContent = `${Math.round((mySpeed || 0) * 3.6)} كم/س`;
+    const badge = el.querySelector('.mode-badge');
+    if (badge) {
+      const info = modeInfo(mode);
+      badge.innerHTML = ICONS[info.icon];
+      badge.style.borderColor = info.color;
+    }
+    el.style.setProperty('--marker-color', isMoving ? modeInfo(mode).color : '#22c55e');
+  }
+  if (showAccuracyCircles) {
+    if (myAccuracyCircle) myAccuracyCircle.setLatLng(latlng).setRadius(myLocation.accuracy || 20);
+    else myAccuracyCircle = L.circle(latlng, { radius: myLocation.accuracy || 20, color: '#22c55e', fillColor: '#22c55e', fillOpacity: 0.1, weight: 1 }).addTo(map);
+  }
+}
+
+function updateCompass() {
+  const arrow = document.getElementById('compassArrow');
+  const speedEl = document.getElementById('speedDisplay');
+  const headEl = document.getElementById('headingDisplay');
+  if (arrow) arrow.style.transform = `translate(-50%, -100%) rotate(${myHeading || 0}deg)`;
+  if (speedEl) speedEl.textContent = `${Math.round((mySpeed || 0) * 3.6)} كم/س`;
+  if (headEl) headEl.textContent = `${Math.round(myHeading || 0)}°`;
+}
+
+// ==================== FRIENDS ====================
+window.addFriend = async () => {
+  const email = document.getElementById('friendEmail').value.trim().toLowerCase();
+  if (!email) return toast('أدخل بريد الصديق', 'warning');
+
+  const usersSnap = await get(ref(db, 'users'));
+  if (!usersSnap.exists()) return toast('لا يوجد مستخدمون بعد', 'warning');
+
+  let friendUid = null, friendName = null;
+  usersSnap.forEach(child => {
+    const u = child.val();
+    if (u.email && u.email.toLowerCase() === email) {
+      friendUid = child.key; friendName = u.name;
+    }
+  });
+
+  if (!friendUid) return toast('لا يوجد مستخدم بهذا البريد', 'error');
+  if (friendUid === currentUser.uid) return toast('لا يمكن إضافة نفسك!', 'warning');
+
+  await set(ref(db, `friends/${currentUser.uid}/${friendUid}`), {
+    name: friendName, email, addedAt: serverTimestamp()
+  });
+
+  document.getElementById('friendEmail').value = '';
+  await loadFriends();
+  toast(`تمت إضافة ${esc(friendName)}`, 'success');
+};
+
+window.removeFriend = async (uid) => {
+  if (!confirm('إزالة هذا الصديق؟')) return;
+  await remove(ref(db, `friends/${currentUser.uid}/${uid}`));
+  if (friendMarkers[uid]) { map.removeLayer(friendMarkers[uid]); delete friendMarkers[uid]; }
+  if (friendOfflineMarkers[uid]) { map.removeLayer(friendOfflineMarkers[uid]); delete friendOfflineMarkers[uid]; }
+  if (friendAccuracyCircles[uid]) { map.removeLayer(friendAccuracyCircles[uid]); delete friendAccuracyCircles[uid]; }
+  if (friendTrails[uid]) { map.removeLayer(friendTrails[uid]); delete friendTrails[uid]; }
+  delete friendTrailPoints[uid];
+  delete friendData[uid];
+  delete friendMotionState[uid];
+  await loadFriends();
+};
+
+window.toggleMuteFriend = (uid, ev) => {
+  if (ev) ev.stopPropagation();
+  if (mutedFriends.has(uid)) {
+    mutedFriends.delete(uid);
+    toast('تم إلغاء الكتم', 'info', 1500);
+  } else {
+    mutedFriends.add(uid);
+    toast('تم كتم الصديق', 'info', 1500);
+  }
+  localStorage.setItem('gps_muted', JSON.stringify([...mutedFriends]));
+  updateFriendMarkerVisibility(uid);
+  scheduleFriendListRender();
+};
+
+function updateFriendMarkerVisibility(uid) {
+  if (mutedFriends.has(uid)) {
+    if (friendMarkers[uid]) { map.removeLayer(friendMarkers[uid]); delete friendMarkers[uid]; }
+    if (friendOfflineMarkers[uid]) { map.removeLayer(friendOfflineMarkers[uid]); delete friendOfflineMarkers[uid]; }
+    if (friendAccuracyCircles[uid]) { map.removeLayer(friendAccuracyCircles[uid]); delete friendAccuracyCircles[uid]; }
+  } else if (friendData[uid]) {
+    const d = friendData[uid];
+    if (d.lat != null) {
+      const st = ensureMotionState(uid);
+      if (st.currentLat == null) { st.currentLat = d.lat; st.currentLng = d.lng; }
+      placeOrUpdateFriendMarker(uid, d.name, d.online);
+    }
+  }
+}
+
+async function loadFriends() {
+  friendUnsubscribers.forEach(fn => fn());
+  friendUnsubscribers = [];
+
+  const snap = await get(ref(db, `friends/${currentUser.uid}`));
+  friendsList = [];
+  if (snap.exists()) snap.forEach(c => friendsList.push({ uid: c.key, ...c.val() }));
+
+  renderFriendsList();
+  updateStats();
+  subscribeToFriendsData();
+}
+
+function subscribeToFriendsData() {
+  friendsList.forEach(friend => {
+    const locUnsub = onValue(ref(db, `locations/${friend.uid}`), (snap) => {
+      if (snap.exists()) {
+        const data = snap.val();
+        const prev = friendData[friend.uid];
+        const online = data.sharing === true;
+        friendData[friend.uid] = { ...friend, ...data, online };
+
+        if (data.lat != null && data.lng != null && !mutedFriends.has(friend.uid)) {
+          updateFriendPosition(friend.uid, data.lat, data.lng, friend.name, online, data.accuracy);
+        }
+        if (prev && prev.lat != null && prev.online && !mutedFriends.has(friend.uid)) {
+          const dist = distanceBetween(prev.lat, prev.lng, data.lat, data.lng);
+          if (dist > 500) notifyFriendMoved(friend.name, dist);
+        }
+      } else {
+        // No active location -> check if we have last position data
+        const prev = friendData[friend.uid];
+        if (prev && prev.lat != null) {
+          // Show offline dot at last known position
+          friendData[friend.uid] = { ...prev, online: false };
+          if (!mutedFriends.has(friend.uid)) {
+            placeOfflineFriendDot(friend.uid, prev.name, prev.lat, prev.lng, prev.lastSeen);
+          }
+        } else {
+          friendData[friend.uid] = { ...friend, online: false, lat: null, lng: null };
+          if (friendMarkers[friend.uid]) { map.removeLayer(friendMarkers[friend.uid]); delete friendMarkers[friend.uid]; }
+          if (friendOfflineMarkers[friend.uid]) { map.removeLayer(friendOfflineMarkers[friend.uid]); delete friendOfflineMarkers[friend.uid]; }
+        }
+        if (friendAccuracyCircles[friend.uid]) { map.removeLayer(friendAccuracyCircles[friend.uid]); delete friendAccuracyCircles[friend.uid]; }
+      }
+      scheduleFriendListRender();
+      updateStats();
+    });
+    friendUnsubscribers.push(locUnsub);
+
+    const statusUnsub = onValue(ref(db, `status/${friend.uid}`), (snap) => {
+      const status = snap.exists() ? snap.val() : { online: false };
+      if (friendData[friend.uid]) {
+        const wasOnline = friendData[friend.uid].online;
+        friendData[friend.uid].lastSeen = status.lastSeen || friendData[friend.uid].lastSeen;
+        friendData[friend.uid].online = status.online && friendData[friend.uid].lat != null;
+
+        if (!wasOnline && friendData[friend.uid].online && !mutedFriends.has(friend.uid)) {
+          notifyFriendOnline(friend.name);
+        }
+
+        // If transitioned offline -> show offline dot
+        if (wasOnline && !friendData[friend.uid].online && friendData[friend.uid].lat != null && !mutedFriends.has(friend.uid)) {
+          placeOfflineFriendDot(
+            friend.uid,
+            friendData[friend.uid].name,
+            friendData[friend.uid].lat,
+            friendData[friend.uid].lng,
+            status.lastSeen
+          );
+        }
+
+        if (friendMotionState[friend.uid]) friendMotionState[friend.uid].dirty = true;
+        scheduleFriendListRender();
+        updateStats();
+      }
+    });
+    friendUnsubscribers.push(statusUnsub);
+  });
+}
+
+// ==================== TRAIL ====================
+function recordTrailPoint(uid, lat, lng, mode = 'walk') {
+  const now = Date.now();
+  if (!friendTrailPoints[uid]) friendTrailPoints[uid] = [];
+  const arr = friendTrailPoints[uid];
+  const last = arr[arr.length - 1];
+  if (last && distanceBetween(last.lat, last.lng, lat, lng) < 5) return;
+  arr.push({ lat, lng, t: now, mode });
+
+  const cutoff = now - 30 * 60 * 1000;
+  while (arr.length && arr[0].t < cutoff) arr.shift();
+
+  if (arr.length < 2) return;
+  const latlngs = arr.map(p => [p.lat, p.lng]);
+  const color = colorHexFor(uid);
+  const dashArray = mode === 'still' ? '1,8' : (mode === 'vehicle' ? 'none' : '2,6');
+
+  if (!friendTrails[uid]) {
+    friendTrails[uid] = L.polyline(latlngs, { color, weight: 3, opacity: 0.6, dashArray }).addTo(map);
+  } else {
+    friendTrails[uid].setLatLngs(latlngs);
+    friendTrails[uid].setStyle({ dashArray });
+  }
+}
+
+// ==================== NOTIFICATIONS ====================
+function requestNotificationPermission() {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+function sendNotification(title, body) {
+  if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+  toast(`<b>${title}</b><br><span style="font-size:11px;color:#94a3b8;">${body}</span>`, 'info', 4000);
+}
+function notifyFriendOnline(name) { sendNotification(`${esc(name)} متصل الآن`, 'بدأ بمشاركة موقعه'); }
+function notifyFriendMoved(name, dist) { sendNotification(`${esc(name)} يتحرك`, `تحرّك ${Math.round(dist)} متر`); }
+
+// ==================== HELPERS ====================
+function distanceBetween(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+// ==================== RENDER FRIENDS LIST ====================
+function renderFriendsList() {
+  const list = document.getElementById('usersList');
+  if (friendsList.length === 0) {
+    list.innerHTML = '<div style="text-align:center; color:#64748b; font-size:13px; padding:20px;">لا يوجد أصدقاء. أضف صديقاً بالبريد.</div>';
+    return;
+  }
+
+  list.innerHTML = friendsList.map(f => {
+    const d = friendData[f.uid] || { online: false };
+    const st = friendMotionState[f.uid] || { mode: 'still', speed: 0 };
+    const hasLoc = d.lat != null;
+    const timeStr = d.lastSeen ? timeAgo(d.lastSeen) : 'لم يشارك بعد';
+    const fullTime = d.lastSeen ? formatFullDateTime(d.lastSeen) : '';
+    const muted = mutedFriends.has(f.uid);
+    const modeInf = modeInfo(st.mode);
+    const kmh = Math.round((st.speed || 0) * 3.6);
+    const isMoving = st.mode !== 'still' && st.speed > MODE_THRESHOLDS.STILL;
+
+    return `
+      <div class="user-card ${d.online ? '' : 'offline'} ${muted ? 'muted' : ''}" onclick="${hasLoc ? `focusFriend('${f.uid}')` : `showFriendInfo('${f.uid}')`}" id="fc-${f.uid}">
+        <div class="avatar" style="background:linear-gradient(135deg,${colorFor(f.uid)})">${esc(f.name).charAt(0).toUpperCase()}</div>
+        <div class="user-info">
+          <div class="user-name">
+            ${esc(f.name)}
+            ${d.online ? '<span class="online-badge" style="width:8px;height:8px;"></span>' : ''}
+            ${isMoving ? `<span style="display:inline-flex;">${ICONS[modeInf.icon]}</span>` : ''}
+          </div>
+          <div class="user-coords">
+            ${hasLoc ? `${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}${isMoving ? ` · ${kmh} كم/س` : ''}` : 'لا يوجد موقع'}
+          </div>
+          <div class="user-time" title="${fullTime}">${d.online ? (isMoving ? `${modeInf.label} الآن` : 'متصل الآن') : `آخر ظهور: ${timeStr}`}</div>
+        </div>
+        <div class="user-actions">
+          ${hasLoc ? `<button class="icon-btn" onclick="event.stopPropagation(); routeTo('${f.uid}')" title="التوجيه"><svg><use href="#i-route"/></svg></button>` : ''}
+          <button class="icon-btn ${muted ? 'active' : ''}" onclick="toggleMuteFriend('${f.uid}', event)" title="${muted ? 'إلغاء الكتم' : 'كتم'}"><svg><use href="#i-${muted ? 'mute' : 'volume'}"/></svg></button>
+          <button class="icon-btn danger" onclick="event.stopPropagation(); removeFriend('${f.uid}')" title="حذف"><svg><use href="#i-trash"/></svg></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Show friend info popup even without location
+window.showFriendInfo = (uid) => {
+  const f = friendsList.find(x => x.uid === uid);
+  const d = friendData[uid];
+  if (!f) return;
+  const lastSeenStr = d && d.lastSeen ? `${timeAgo(d.lastSeen)} (${formatFullDateTime(d.lastSeen)})` : 'غير معروف';
+  toast(`<b>${esc(f.name)}</b><br><span style="font-size:11px;">الحالة: ${d && d.online ? 'متصل' : 'غير متصل'}<br>آخر ظهور: ${lastSeenStr}</span>`, 'info', 5000);
+};
+
+function updateStats() {
+  document.getElementById('statFriends').textContent = friendsList.length;
+  document.getElementById('statOnline').textContent = Object.values(friendData).filter(d => d.online).length;
+}
+
+function colorFor(uid) {
+  const colors = ['#3b82f6,#8b5cf6', '#f59e0b,#ef4444', '#10b981,#059669', '#ec4899,#8b5cf6', '#06b6d4,#3b82f6', '#f97316,#dc2626'];
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) hash = uid.charCodeAt(i) + ((hash << 5) - hash);
+  return colors[Math.abs(hash) % colors.length];
+}
+function colorHexFor(uid) { return '#' + colorFor(uid).split(',')[0].replace('#', ''); }
+
+window.focusFriend = (uid) => {
+  const d = friendData[uid];
+  if (!d || d.lat == null) return;
+  const st = friendMotionState[uid];
+  const target = st && st.currentLat != null ? [st.currentLat, st.currentLng] : [d.lat, d.lng];
+  map.setView(target, 14, { animate: true });
+  
+  // Open popup on live or offline marker
+  if (friendMarkers[uid]) friendMarkers[uid].openPopup();
+  else if (friendOfflineMarkers[uid]) friendOfflineMarkers[uid].openPopup();
+  
+  document.querySelectorAll('.user-card').forEach(c => c.classList.remove('active'));
+  const el = document.getElementById(`fc-${uid}`);
+  if (el) el.classList.add('active');
+};
+
+// ==================== ROUTING ====================
+window.routeTo = (uid) => {
+  if (!myLocation) return toast('شغّل مشاركة موقعك أولاً', 'warning');
+  const d = friendData[uid];
+  if (!d || d.lat == null) return toast('لا يوجد موقع متاح', 'warning');
+  drawRoute(myLocation.lat, myLocation.lng, d.lat, d.lng, d.name);
+};
+
+function drawRoute(lat1, lng1, lat2, lng2, label) {
+  clearRoute();
+  document.getElementById('routingPanel').classList.remove('hidden');
+
+  routingControl = L.Routing.control({
+    waypoints: [L.latLng(lat1, lng1), L.latLng(lat2, lng2)],
+    router: L.Routing.osrmv1({ serviceUrl: 'https://router.project-osrm.org/route/v1', profile: 'driving' }),
+    lineOptions: {
+      styles: [
+        { color: '#3b82f6', opacity: 0.9, weight: 6 },
+        { color: '#60a5fa', opacity: 0.5, weight: 12 }
+      ],
+      addWaypoints: false, extendToWaypoints: false
+    },
+    createMarker: (i, wp, n) => {
+      if (i === 0) return L.marker(wp.latLng, { icon: makeIcon('#22c55e', 'أنا') });
+      if (i === n - 1) return L.marker(wp.latLng, { icon: makeIcon('#ef4444', 'هدف') });
+      return null;
+    },
+    fitSelectedRoutes: true, show: false, addWaypoints: false, routeWhileDragging: false
+  }).addTo(map);
+
+  routingControl.on('routesfound', (e) => {
+    const r = e.routes[0];
+    const dist = (r.summary.totalDistance / 1000).toFixed(2);
+    const time = Math.round(r.summary.totalTime / 60);
+    document.getElementById('routeInfo').innerHTML =
+      `<span><svg><use href="#i-route"/></svg> ${dist} كم</span><span><svg><use href="#i-clock"/></svg> ${time} دقيقة</span><span><svg><use href="#i-target"/></svg> ${esc(label)}</span>`;
+  });
+
+  routingControl.on('routingerror', () => {
+    document.getElementById('routeInfo').innerHTML = '<span style="color:#ef4444;"><svg><use href="#i-alert"/></svg> تعذر حساب المسار</span>';
+  });
+}
+
+window.clearRoute = () => {
+  if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+  document.getElementById('routingPanel').classList.add('hidden');
+  document.getElementById('routeInfo').innerHTML = '';
+};
+
+window.searchDestination = async () => {
+  const q = document.getElementById('destSearch').value.trim();
+  if (!q) return;
+  if (!myLocation) return toast('شغّل مشاركة موقعك أولاً', 'warning');
+
+  const coordMatch = q.match(/^(-?\d+\.?\d*)\s*[,\s]\s*(-?\d+\.?\d*)$/);
+  if (coordMatch) {
+    drawRoute(myLocation.lat, myLocation.lng, parseFloat(coordMatch[1]), parseFloat(coordMatch[2]), q);
+    return;
+  }
+  try {
+    const viewbox = `${IRAQ_BOUNDS.getWest()},${IRAQ_BOUNDS.getNorth()},${IRAQ_BOUNDS.getEast()},${IRAQ_BOUNDS.getSouth()}`;
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&viewbox=${viewbox}&bounded=1`, {
+      headers: { 'Accept': 'application/json' }
+    });
+    const data = await res.json();
+    if (data.length === 0) return toast('لم يتم العثور على الوجهة داخل العراق', 'warning');
+    drawRoute(myLocation.lat, myLocation.lng, parseFloat(data[0].lat), parseFloat(data[0].lon), data[0].display_name.split(',')[0]);
+  } catch (err) {
+    toast('خطأ في البحث', 'error');
+  }
+};
+
+// ==================== MAP CONTROLS ====================
+window.goToMyLocation = () => {
+  if (!myLocation) return toast('شغّل مشاركة موقعك أولاً', 'warning');
+  map.setView([myLocation.lat, myLocation.lng], 14, { animate: true });
+  if (myMarker) myMarker.openPopup();
+};
+
+window.toggleLayerMenu = () => document.getElementById('layerMenu').classList.toggle('open');
+
+window.setMapLayer = (name) => {
+  applyTileLayer(name);
+  document.getElementById('layerMenu').classList.remove('open');
+  toast('تم تغيير الخريطة', 'info', 1500);
+};
+
+window.toggleAccuracyCircles = () => {
+  showAccuracyCircles = !showAccuracyCircles;
+  localStorage.setItem('gps_accuracy', showAccuracyCircles ? '1' : '0');
+  document.getElementById('accuracyBtn').classList.toggle('active', showAccuracyCircles);
+  if (showAccuracyCircles && myLocation) updateMyMarker();
+  else if (!showAccuracyCircles && myAccuracyCircle) {
+    map.removeLayer(myAccuracyCircle); myAccuracyCircle = null;
+  }
+  Object.keys(friendData).forEach(uid => {
+    if (showAccuracyCircles && friendData[uid].accuracy) {
+      const st = friendMotionState[uid];
+      const pos = st && st.currentLat != null ? [st.currentLat, st.currentLng] : [friendData[uid].lat, friendData[uid].lng];
+      if (friendAccuracyCircles[uid]) friendAccuracyCircles[uid].setLatLng(pos).setRadius(friendData[uid].accuracy);
+      else friendAccuracyCircles[uid] = L.circle(pos, { radius: friendData[uid].accuracy, color: '#8b5cf6', fillColor: '#8b5cf6', fillOpacity: 0.08, weight: 1 }).addTo(map);
+    } else if (friendAccuracyCircles[uid]) {
+      map.removeLayer(friendAccuracyCircles[uid]); delete friendAccuracyCircles[uid];
+    }
+  });
+  toast(showAccuracyCircles ? 'دوائر الدقة مفعلة' : 'دوائر الدقة معطلة', 'info', 1500);
+};
+
+// ==================== MEASUREMENT ====================
+window.toggleMeasure = () => {
+  measureMode = !measureMode;
+  document.getElementById('measureBtn').classList.toggle('active', measureMode);
+  document.getElementById('measureBanner').classList.toggle('open', measureMode);
+  if (!measureMode) clearMeasure();
+  else { measurePoints = []; toast('انقر على الخريطة لبدء القياس', 'info', 2000); }
+};
+
+function clearMeasure() {
+  measurePoints = [];
+  measureMarkers.forEach(m => map.removeLayer(m)); measureMarkers = [];
+  if (measureLine) { map.removeLayer(measureLine); measureLine = null; }
+  document.getElementById('measureInfo').textContent = '';
+}
+
+map.on('click', (e) => {
+  if (!measureMode) return;
+  measurePoints.push(e.latlng);
+  const marker = L.circleMarker(e.latlng, { radius: 6, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 0.8, weight: 2 }).addTo(map);
+  measureMarkers.push(marker);
+  if (measurePoints.length >= 2) {
+    if (measureLine) map.removeLayer(measureLine);
+    measureLine = L.polyline(measurePoints, { color: '#f59e0b', weight: 3, dashArray: '8,8' }).addTo(map);
+    let total = 0;
+    for (let i = 1; i < measurePoints.length; i++) {
+      total += distanceBetween(measurePoints[i-1].lat, measurePoints[i-1].lng, measurePoints[i].lat, measurePoints[i].lng);
+    }
+    document.getElementById('measureInfo').textContent = total > 1000 ? `${(total/1000).toFixed(2)} كم` : `${Math.round(total)} م`;
+  }
+});
+
+// ==================== PLACES ====================
+window.saveCurrentPlace = () => {
+  if (!myLocation) return toast('شغّل مشاركة موقعك أولاً', 'warning');
+  const name = document.getElementById('placeName').value.trim();
+  if (!name) return toast('أدخل اسماً للمكان', 'warning');
+  places.push({ id: Date.now(), name, lat: myLocation.lat, lng: myLocation.lng, ts: Date.now() });
+  localStorage.setItem('gps_places', JSON.stringify(places));
+  document.getElementById('placeName').value = '';
+  renderPlaces();
+  toast(`تم حفظ "${esc(name)}"`, 'success');
+};
+
+function renderPlaces() {
+  const list = document.getElementById('placesList');
+  if (!places.length) {
+    list.innerHTML = '<div style="text-align:center; color:#64748b; font-size:11px; padding:8px;">لا توجد أماكن محفوظة</div>';
+    return;
+  }
+  list.innerHTML = places.map(p => `
+    <div class="place-item" onclick="goToPlace(${p.id})">
+      <svg><use href="#i-pin"/></svg>
+      <span class="place-name">${esc(p.name)}</span>
+      <button class="icon-btn danger" onclick="event.stopPropagation(); deletePlace(${p.id})" style="width:24px;height:24px;"><svg><use href="#i-x"/></svg></button>
+    </div>
+  `).join('');
+}
+
+window.goToPlace = (id) => {
+  const p = places.find(x => x.id === id);
+  if (!p) return;
+  map.setView([p.lat, p.lng], 15, { animate: true });
+  L.marker([p.lat, p.lng], { icon: makeIcon('#f59e0b', '★') }).addTo(map).bindPopup(`<b>${esc(p.name)}</b>`).openPopup();
+  if (myLocation && confirm(`هل تريد رسم مسار إلى "${p.name}"؟`)) {
+    drawRoute(myLocation.lat, myLocation.lng, p.lat, p.lng, p.name);
+  }
+};
+
+window.deletePlace = (id) => {
+  places = places.filter(p => p.id !== id);
+  localStorage.setItem('gps_places', JSON.stringify(places));
+  renderPlaces();
+};
+
+// ==================== EXPORT & FULLSCREEN ====================
+window.exportMapImage = async () => {
+  toast('جاري إنشاء الصورة...', 'info', 2000);
+  try {
+    const el = document.getElementById('map');
+    const canvas = await html2canvas(el, { useCORS: true, allowTaint: true, backgroundColor: '#ffffff' });
+    const link = document.createElement('a');
+    link.download = `gps-map-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    toast('تم حفظ الصورة', 'success');
+  } catch (err) {
+    toast('فشل التصدير: ' + err.message, 'error');
+  }
+};
+
+window.toggleFullscreen = () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => toast('فشل ملء الشاشة', 'error'));
+  else document.exitFullscreen();
+};
+
+// ==================== KEYBOARD ====================
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  if (e.key === 'l' || e.key === 'L') goToMyLocation();
+  if (e.key === 'm' || e.key === 'M') toggleMeasure();
+  if (e.key === 'Escape') {
+    if (measureMode) toggleMeasure();
+    if (routingControl) clearRoute();
+    document.getElementById('layerMenu').classList.remove('open');
+  }
+});
+
+function makeIcon(color, label) {
+  return L.divIcon({
+    className: 'custom-marker',
+    html: `<div style="
+      width:36px; height:36px; border-radius:50% 50% 50% 0;
+      background:${color}; transform:rotate(-45deg);
+      border:3px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,0.5);
+      display:flex; align-items:center; justify-content:center;
+    "><span style="transform:rotate(45deg); font-weight:700; color:#fff; font-size:12px; font-family:inherit;">${label}</span></div>`,
+    iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -36]
+  });
+}
+
+document.getElementById('toggleSidebar').addEventListener('click', function() {
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('collapsed');
+  this.classList.toggle('collapsed');
+  this.innerHTML = sb.classList.contains('collapsed') ? '<svg><use href="#i-menu"/></svg>' : '<svg><use href="#i-x"/></svg>';
+});
+
+function cleanup() {
+  if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; isSharing = false; }
+  friendUnsubscribers.forEach(fn => fn()); friendUnsubscribers = [];
+  Object.values(friendMarkers).forEach(m => { if (m) map.removeLayer(m); });
+  Object.values(friendOfflineMarkers).forEach(m => { if (m) map.removeLayer(m); });
+  Object.values(friendAccuracyCircles).forEach(m => map.removeLayer(m));
+  Object.values(friendTrails).forEach(m => map.removeLayer(m));
+  Object.values(friendMotionState).forEach(st => { if (st.rafId) cancelAnimationFrame(st.rafId); });
+  friendMarkers = {}; friendOfflineMarkers = {}; friendAccuracyCircles = {}; friendTrails = {};
+  friendTrailPoints = {}; friendMotionState = {}; friendData = {}; friendsList = [];
+  if (myMarker) { map.removeLayer(myMarker); myMarker = null; }
+  if (myAccuracyCircle) { map.removeLayer(myAccuracyCircle); myAccuracyCircle = null; }
+  clearRoute(); clearMeasure();
+}
+
+document.getElementById('accuracyBtn').classList.toggle('active', showAccuracyCircles);
+renderPlaces();
+updateCompass();
+
+map.on('moveend', () => {
+  const c = map.getCenter();
+  if (IRAQ_BOUNDS.contains(c)) {
+    localStorage.setItem('gps_last_view', JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }));
+  }
+});
+try {
+  const lv = JSON.parse(localStorage.getItem('gps_last_view') || 'null');
+  if (lv) {
+    const ll = L.latLng(lv.lat, lv.lng);
+    if (IRAQ_BOUNDS.contains(ll)) map.setView(ll, lv.zoom);
+  }
+} catch (e) {}
+</script>
+</body>
+</html>
